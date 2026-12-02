@@ -109,8 +109,6 @@ class Worker:
 
     def _detect_capabilities(self) -> WorkerCapabilities:
         """Auto-detect hardware capabilities."""
-        import os
-
         caps = WorkerCapabilities()
 
         # CPU count
@@ -122,8 +120,6 @@ class Worker:
         # Memory (basic detection)
         try:
             if sys.platform == "darwin":
-                import subprocess
-
                 result = subprocess.run(
                     ["sysctl", "-n", "hw.memsize"], capture_output=True, text=True
                 )

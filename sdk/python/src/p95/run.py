@@ -8,7 +8,7 @@ import signal
 import sys
 import threading
 import time
-from typing import Any, Dict, List, Optional, TYPE_CHECKING
+from typing import Any, Dict, List, Literal, Optional, TYPE_CHECKING
 
 from p95.config import SDKConfig, get_config
 from p95.exceptions import EarlyStopException, ValidationError
@@ -20,6 +20,7 @@ if TYPE_CHECKING:
     from p95.metrics import MetricsBatcher
     from p95.local import LocalWriter, LocalBatcher
     from p95.server import ServerManager
+    from p95.sweep import SweepContext
 
 
 class Run:
@@ -62,7 +63,7 @@ class Run:
         tags: Optional[List[str]] = None,
         config: Optional[Dict[str, Any]] = None,
         # Advanced options
-        mode: Optional[str] = None,  # "local" or "remote"
+        mode: Optional[Literal["local", "remote"]] = None,  # "local" or "remote"
         logdir: Optional[str] = None,
         base_url: Optional[str] = None,
         batch_size: Optional[int] = None,
@@ -132,7 +133,7 @@ class Run:
         # Check for sweep context - auto-link to sweep if running inside agent
         self._sweep_id: Optional[str] = None
         self._sweep_params: Optional[Dict[str, Any]] = None
-        self._sweep_context = None
+        self._sweep_context: Optional[SweepContext] = None
         self._check_sweep_context()
 
         # Mode-specific initialization
@@ -329,8 +330,10 @@ class Run:
             })
         """
         if self._config.mode == "local":
+            assert self._local_writer is not None
             self._local_writer.log_config(config)
         else:
+            assert self._remote_client is not None
             self._remote_client.update_run_config(self._run_id, config)
 
     def log_metrics(
@@ -373,6 +376,7 @@ class Run:
                 if self._config.mode == "local"
                 else self._remote_batcher
             )
+            assert batcher is not None
             staged = stage_metrics(metrics)
             for name, value in staged.items():
                 batcher.add(name=name, value=value, step=step, timestamp=ts)
@@ -393,8 +397,10 @@ class Run:
     def flush(self) -> None:
         """Force flush all buffered metrics."""
         if self._config.mode == "local":
+            assert self._local_batcher is not None
             self._local_batcher.flush()
         else:
+            assert self._remote_batcher is not None
             self._remote_batcher.flush()
 
     def add_tags(self, tags: List[str]) -> None:
@@ -405,12 +411,14 @@ class Run:
             tags: List of tags to add
         """
         if self._config.mode == "local":
+            assert self._local_writer is not None
             # For local mode, update the meta.json
             meta = self._local_writer._read_meta()
             existing_tags = meta.get("tags", [])
             meta["tags"] = list(set(existing_tags + tags))
             self._local_writer._write_meta(meta)
         else:
+            assert self._remote_client is not None
             self._remote_client.add_run_tags(self._run_id, tags)
 
     def check_intervention(self) -> Optional[Dict[str, Any]]:
@@ -439,6 +447,7 @@ class Run:
             # Local mode doesn't support interventions
             return None
 
+        assert self._remote_client is not None
         return self._remote_client.get_pending_intervention(self._run_id)
 
     def apply_intervention(self, intervention: Optional[Dict[str, Any]]) -> None:
@@ -473,6 +482,7 @@ class Run:
             # Local mode doesn't support interventions
             return
 
+        assert self._remote_client is not None
         intervention_type = intervention.get("type")
         rationale = intervention.get("rationale", "")
 
@@ -521,6 +531,8 @@ class Run:
             self._closed = True
 
         if self._config.mode == "local":
+            assert self._local_batcher is not None
+            assert self._local_writer is not None
             # Flush and stop local batcher
             self._local_batcher.flush()
             self._local_batcher.stop()
@@ -535,6 +547,8 @@ class Run:
             if self._share:
                 print("p95: Warning: share=True is only available in remote mode.")
         else:
+            assert self._remote_batcher is not None
+            assert self._remote_client is not None
             # Flush and stop remote batcher
             self._remote_batcher.flush()
             self._remote_batcher.stop()
@@ -674,6 +688,9 @@ class Run:
         instance._initial_config = config
 
         # Remote mode objects (unused in local mode)
+        instance._sweep_id = None
+        instance._sweep_params = None
+        instance._sweep_context = None
         instance._remote_client = None
         instance._remote_batcher = None
         instance._server_manager = None
@@ -822,6 +839,9 @@ class Run:
         instance._run_id = run_id
 
         # Remote mode objects
+        instance._sweep_id = None
+        instance._sweep_params = None
+        instance._sweep_context = None
         instance._remote_client = client
         instance._local_writer = None
         instance._local_batcher = None

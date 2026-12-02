@@ -8,11 +8,21 @@ import threading
 import time
 from contextlib import nullcontext
 from types import SimpleNamespace
+from typing import Any, Callable, Dict, List
 
 import pytest
+from p95.client import P95Client
 from p95.local import LocalBatcher, LocalWriter
 from p95.metrics import MetricsBatcher, _DeferredScalar, resolve_metric, stage_metrics
 from p95.run import Run
+
+
+class _FakeClient(P95Client):
+    def __init__(self, handler: Callable[[str, List[Dict[str, Any]]], None]) -> None:
+        self._handler = handler
+
+    def batch_log_metrics(self, run_id: str, metrics: List[Dict[str, Any]]) -> None:
+        self._handler(run_id, metrics)
 
 
 class _FakeEvent:
@@ -180,9 +190,7 @@ def test_batcher_add_wakes_background_thread_instead_of_blocking_caller(tmp_path
 def test_metrics_batcher_resolves_deferred_scalars_for_remote_client(monkeypatch):
     _, events, _ = _install_fake_torch(monkeypatch)
     sent = []
-    client = SimpleNamespace(
-        batch_log_metrics=lambda run_id, metrics: sent.append((run_id, metrics))
-    )
+    client = _FakeClient(lambda run_id, metrics: sent.append((run_id, metrics)))
     batcher = MetricsBatcher(client=client, run_id="run-1", batch_size=10)
     staged = stage_metrics({"loss": _FakeTensor(0.125, is_cuda=True, device="cuda:0")})
     batcher.add("loss", staged["loss"], step=7, timestamp=1700000000.0)
@@ -225,7 +233,7 @@ def test_metrics_batcher_add_wakes_background_thread_nonblocking():
         allow_finish.wait(timeout=5.0)
         sent.extend(metrics)
 
-    client = SimpleNamespace(batch_log_metrics=slow_send)
+    client = _FakeClient(slow_send)
     batcher = MetricsBatcher(
         client=client, run_id="run-nb", batch_size=2, flush_interval=60.0
     )

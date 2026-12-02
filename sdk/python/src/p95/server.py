@@ -396,7 +396,7 @@ class ServerManager:
 
         while time.time() - start_time < self.HEALTH_CHECK_TIMEOUT:
             # Check if process died
-            if self._process.poll() is not None:
+            if self._process is None or self._process.poll() is not None:
                 return False
 
             try:

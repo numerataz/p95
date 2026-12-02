@@ -273,18 +273,33 @@ class TestWorkerStatus:
 
     def test_status_when_executing(self):
         """Test that status is 'busy' when executing a job."""
-        # Simulate the heartbeat logic
-        current_job = Job(id="job-123", type="training", status="running")
-        status = "busy" if current_job else "online"
+        worker = Worker.__new__(Worker)
+        worker.worker_id = "worker-1"
+        worker._current_job = Job(id="job-123", type="training", status="running")
+        worker._client = mock.MagicMock()
 
-        assert status == "busy"
+        worker._heartbeat()
+
+        worker._client._request.assert_called_once_with(
+            "POST",
+            "/workers/worker-1/heartbeat",
+            data={"status": "busy", "current_job_id": "job-123"},
+        )
 
     def test_status_when_idle(self):
         """Test that status is 'online' when idle."""
-        current_job = None
-        status = "busy" if current_job else "online"
+        worker = Worker.__new__(Worker)
+        worker.worker_id = "worker-1"
+        worker._current_job = None
+        worker._client = mock.MagicMock()
 
-        assert status == "online"
+        worker._heartbeat()
+
+        worker._client._request.assert_called_once_with(
+            "POST",
+            "/workers/worker-1/heartbeat",
+            data={"status": "online"},
+        )
 
 
 class TestLogTruncation:

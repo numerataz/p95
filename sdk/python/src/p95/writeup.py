@@ -196,6 +196,7 @@ class Writeup:
         if not self._created:
             self._create()
         else:
+            assert self._id is not None
             self._client.update_writeup(
                 self._team_slug,
                 self._app_slug,
@@ -215,6 +216,7 @@ class Writeup:
         if not self._created:
             self._create()
 
+        assert self._id is not None
         data = self._client.publish_writeup(
             self._team_slug,
             self._app_slug,
