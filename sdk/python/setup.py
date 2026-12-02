@@ -29,6 +29,9 @@ try:
                 self.root_is_purelib = False
 
         def get_tag(self) -> tuple[str, str, str]:
+            override = os.environ.get("P95_WHEEL_PLAT")
+            if override:
+                return "py3", "none", override
             _, _, plat = super().get_tag()
             # py3-none-<platform>: works with any Python 3, no ABI, platform-specific
             # The Go binary is statically linked so it's portable across Linux distros
