@@ -9,6 +9,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
+from p95.metrics import resolve_metric
+
 
 class LocalWriter:
     """
@@ -354,7 +356,9 @@ class LocalBatcher:
 
         self._buffer: List[tuple] = []  # (name, value, step, timestamp)
         self._lock = threading.Lock()
+        self._flush_lock = threading.Lock()
         self._stop_event = threading.Event()
+        self._wake_event = threading.Event()
         self._flush_thread: Optional[threading.Thread] = None
 
     def start(self) -> None:
@@ -369,6 +373,7 @@ class LocalBatcher:
     def stop(self) -> None:
         """Stop the background flush thread and flush remaining metrics."""
         self._stop_event.set()
+        self._wake_event.set()
         if self._flush_thread:
             self._flush_thread.join(timeout=10)
         self.flush()
@@ -376,7 +381,7 @@ class LocalBatcher:
     def add(
         self,
         name: str,
-        value: float,
+        value: Any,
         step: int,
         timestamp: Optional[float] = None,
     ) -> None:
@@ -385,47 +390,54 @@ class LocalBatcher:
 
         Args:
             name: Metric name
-            value: Metric value
+            value: Metric value (float or deferred scalar)
             step: Step number
             timestamp: Unix timestamp (current time if not provided)
         """
         ts = timestamp or time.time()
 
+        flush_sync = False
         with self._lock:
             self._buffer.append((name, value, step, ts))
 
             if len(self._buffer) >= self._batch_size:
-                self._do_flush()
+                if self._flush_thread is not None and self._flush_thread.is_alive():
+                    self._wake_event.set()
+                else:
+                    flush_sync = True
+
+        if flush_sync:
+            self.flush()
 
     def flush(self) -> None:
         """Force flush all buffered metrics."""
-        with self._lock:
-            self._do_flush()
+        with self._flush_lock:
+            with self._lock:
+                if not self._buffer:
+                    return
+                points = list(self._buffer)
+                self._buffer.clear()
 
-    def _do_flush(self) -> None:
-        """Internal flush (must hold lock)."""
-        if not self._buffer:
-            return
+            # Group by step and resolve any deferred CUDA scalars outside
+            # self._lock so add() never blocks on CUDA or SQLite I/O.
+            metrics_by_step: Dict[int, Dict[str, tuple]] = {}
+            for name, value, step, ts in points:
+                if step not in metrics_by_step:
+                    metrics_by_step[step] = {}
+                metrics_by_step[step][name] = (resolve_metric(value), ts)
 
-        # Group by step for efficient writing
-        metrics_by_step: Dict[int, Dict[str, tuple]] = {}
-        for name, value, step, ts in self._buffer:
-            if step not in metrics_by_step:
-                metrics_by_step[step] = {}
-            metrics_by_step[step][name] = (value, ts)
-
-        self._buffer.clear()
-
-        # Write each step's metrics
-        for step, metrics in metrics_by_step.items():
-            # Use the latest timestamp for this step
-            latest_ts = max(ts for _, ts in metrics.values())
-            metric_dict = {name: value for name, (value, _) in metrics.items()}
-            self._writer.log_metrics(metric_dict, step, latest_ts)
+            for step, metrics in metrics_by_step.items():
+                latest_ts = max(ts for _, ts in metrics.values())
+                metric_dict = {name: value for name, (value, _) in metrics.items()}
+                self._writer.log_metrics(metric_dict, step, latest_ts)
 
     def _flush_loop(self) -> None:
-        """Background thread that flushes periodically."""
-        while not self._stop_event.wait(self._flush_interval):
+        """Background thread that flushes periodically or when batch_size is hit."""
+        while not self._stop_event.is_set():
+            self._wake_event.wait(self._flush_interval)
+            self._wake_event.clear()
+            if self._stop_event.is_set():
+                break
             self.flush()
 
     @property

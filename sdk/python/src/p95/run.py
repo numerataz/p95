@@ -12,6 +12,7 @@ from typing import Any, Dict, List, Optional, TYPE_CHECKING
 
 from p95.config import SDKConfig, get_config
 from p95.exceptions import EarlyStopException, ValidationError
+from p95.metrics import stage_metrics
 from p95.utils import generate_run_name, get_git_info, get_system_info
 
 if TYPE_CHECKING:
@@ -334,18 +335,20 @@ class Run:
 
     def log_metrics(
         self,
-        metrics: Dict[str, float],
+        metrics: Dict[str, Any],
         step: Optional[int] = None,
         timestamp: Optional[float] = None,
     ) -> None:
         """
         Log metrics for the current step.
 
-        Metrics are automatically batched for efficiency. Use flush()
-        to force immediate sending.
+        Metrics are automatically batched for efficiency. Scalar CUDA PyTorch
+        tensors are copied asynchronously to pinned host memory and resolved on
+        the background flush thread without stalling the training loop. Use
+        flush() to force immediate sending.
 
         Args:
-            metrics: Dictionary of metric name -> value
+            metrics: Dictionary of metric name -> numeric value or scalar tensor
             step: Step number (auto-incremented if not provided)
             timestamp: Unix timestamp (current time if not provided)
 
@@ -370,10 +373,11 @@ class Run:
                 if self._config.mode == "local"
                 else self._remote_batcher
             )
-            for name, value in metrics.items():
-                batcher.add(name=name, value=float(value), step=step, timestamp=ts)
+            staged = stage_metrics(metrics)
+            for name, value in staged.items():
+                batcher.add(name=name, value=value, step=step, timestamp=ts)
 
-    def log(self, name: str, value: float, step: Optional[int] = None) -> None:
+    def log(self, name: str, value: Any, step: Optional[int] = None) -> None:
         """
         Log a single metric.
 
