@@ -41,7 +41,7 @@ class P95Client:
         path: str,
         data: Optional[Dict[str, Any]] = None,
         params: Optional[Dict[str, Any]] = None,
-    ) -> Dict[str, Any]:
+    ) -> Any:
         """
         Make an HTTP request with retry logic.
 

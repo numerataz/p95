@@ -33,6 +33,8 @@ Example usage:
     p95.agent(sweep_id, train)
 """
 
+from __future__ import annotations
+
 import contextvars
 import json
 import math
@@ -65,6 +67,7 @@ class SweepContext:
     sweep_dir: Optional[Path] = None
     project: Optional[str] = None
     is_local: bool = False
+    _run: Optional["Run"] = None
 
 
 def get_current_sweep_context() -> Optional[SweepContext]:
@@ -210,11 +213,12 @@ def should_prune(
             return False
 
     # Local sweep
-    if not hasattr(run, "_sweep_data") or not hasattr(run, "_sweep_dir"):
+    sweep_context = run._sweep_context
+    if sweep_context is None or sweep_context.sweep_dir is None:
         return False
 
-    sweep_data = run._sweep_data
-    sweep_dir = run._sweep_dir
+    sweep_data = sweep_context.sweep_data
+    sweep_dir = sweep_context.sweep_dir
 
     # Check early stopping config
     early_stopping = sweep_data.get("early_stopping")
@@ -487,12 +491,12 @@ def _run_local_agent(
 
             # After training, find the run that was created and update sweep best
             # The Run class will have registered itself in the context
-            if hasattr(ctx, "_run") and ctx._run:
+            if ctx._run is not None:
                 _update_local_sweep_best(sweep_file, ctx._run, sweep_data)
 
         except _PrunedException as e:
             print(f"Run pruned: {e}")
-            if hasattr(ctx, "_run") and ctx._run:
+            if ctx._run is not None:
                 _update_local_sweep_best(sweep_file, ctx._run, sweep_data)
         except Exception as e:
             print(f"Run failed: {e}")

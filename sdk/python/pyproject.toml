@@ -76,6 +76,16 @@ warn_return_any = true
 warn_unused_configs = true
 ignore_missing_imports = true
 
+[tool.ty.src]
+include = ["src", "tests", "scripts"]
+
+[tool.ty.analysis]
+allowed-unresolved-imports = [
+    "psutil",
+    "torch",
+    "torch.*",
+]
+
 [dependency-groups]
 dev = [
     "pytest>=8.3.5",

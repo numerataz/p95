@@ -4,6 +4,8 @@ web/src/routeTree.gen.ts
 # Dependencies
 node_modules/
 **/node_modules/
+.venv/
+**/.venv/
 
 # Build outputs
 dist/

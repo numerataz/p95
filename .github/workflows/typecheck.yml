@@ -1,0 +1,26 @@
+name: Type Check
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  ty:
+    runs-on: lupine
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v7
+
+      - name: Install Python dependencies
+        working-directory: sdk/python
+        run: uv sync --frozen
+
+      - name: Run ty check
+        working-directory: sdk/python
+        run: uvx ty check
