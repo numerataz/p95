@@ -82,11 +82,7 @@ export interface CreateAppRequest {
 
 // Run types
 export type RunStatus =
-  | "running"
-  | "completed"
-  | "failed"
-  | "aborted"
-  | "canceled";
+  "running" | "completed" | "failed" | "aborted" | "canceled";
 
 export interface GitInfo {
   commit?: string;

@@ -38,16 +38,16 @@ Opens a dashboard at http://localhost:6767
 
 ```python
 run.log_metrics({"loss": 0.5, "accuracy": 0.85}, step=epoch)  # Log metrics
-run.log_config({"lr": 0.001})                                  # Log config
-run.add_tags(["baseline"])                                     # Add tags
+run.log_config({"lr": 0.001})  # Log config
+run.add_tags(["baseline"])  # Add tags
 ```
 
 ## Environment Variables
 
-| Variable      | Description        | Default                   |
-| ------------- | ------------------ | ------------------------- |
-| `P95_LOGDIR`  | Where to save logs | `~/.p95/logs`             |
-| `P95_API_KEY` | p95 cloud API Key  | none                      |
+| Variable      | Description        | Default                       |
+| ------------- | ------------------ | ----------------------------- |
+| `P95_LOGDIR`  | Where to save logs | `~/.p95/logs`                 |
+| `P95_API_KEY` | p95 cloud API Key  | none                          |
 | `P95_URL`     | p95 cloud URL      | `https://api.p.ninetyfive.gg` |
 
 ## License

@@ -37,8 +37,8 @@ pnf tui --logdir ~/.p95/logs
 
 ```python
 run.log_metrics({"loss": 0.5, "accuracy": 0.85}, step=epoch)  # Log metrics
-run.log_config({"lr": 0.001})                                  # Log config
-run.add_tags(["baseline"])                                     # Add tags
+run.log_config({"lr": 0.001})  # Log config
+run.add_tags(["baseline"])  # Add tags
 ```
 
 ## Environment Variables
