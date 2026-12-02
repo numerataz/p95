@@ -13,7 +13,7 @@ jobs:
       fail-fast: false
       matrix:
         os:
-          - ubuntu-latest
+          - lupine
           - macos-latest
           - windows-latest
     defaults:
@@ -113,7 +113,7 @@ jobs:
           path: sdk/python/dist/*.whl
 
   publish:
-    runs-on: ubuntu-latest
+    runs-on: lupine
     needs: build
     permissions:
       id-token: write
