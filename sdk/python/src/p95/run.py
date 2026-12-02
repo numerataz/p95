@@ -8,7 +8,16 @@ import signal
 import sys
 import threading
 import time
-from typing import Any, Dict, List, Literal, Optional, TYPE_CHECKING
+from typing import (
+    Any,
+    Dict,
+    List,
+    Literal,
+    Optional,
+    TYPE_CHECKING,
+    Union,
+    overload,
+)
 
 from p95.config import SDKConfig, get_config
 from p95.exceptions import EarlyStopException, ValidationError
@@ -21,6 +30,59 @@ if TYPE_CHECKING:
     from p95.local import LocalWriter, LocalBatcher
     from p95.server import ServerManager
     from p95.sweep import SweepContext
+
+
+class _DisabledRun:
+    """No-op context manager returned by Run(..., enable=False).
+
+    Entering via ``with Run(..., enable=False) as run:`` yields ``None`` without
+    initializing storage, network clients, background threads, or signal handlers.
+    Direct method calls on the object are also safe no-ops.
+    """
+
+    def __bool__(self) -> bool:
+        return False
+
+    def __enter__(self) -> None:
+        return None
+
+    def __exit__(self, exc_type: Any, exc_val: Any, exc_tb: Any) -> None:
+        return None
+
+    def log_config(self, config: Dict[str, Any]) -> None:
+        pass
+
+    def log_metrics(
+        self,
+        metrics: Dict[str, Any],
+        step: Optional[int] = None,
+        timestamp: Optional[float] = None,
+    ) -> None:
+        pass
+
+    def log(self, name: str, value: Any, step: Optional[int] = None) -> None:
+        pass
+
+    def flush(self) -> None:
+        pass
+
+    def add_tags(self, tags: List[str]) -> None:
+        pass
+
+    def check_intervention(self) -> Optional[Dict[str, Any]]:
+        return None
+
+    def apply_intervention(self, intervention: Optional[Dict[str, Any]]) -> None:
+        pass
+
+    def complete(self) -> None:
+        pass
+
+    def fail(self, error: Optional[str] = None) -> None:
+        pass
+
+    def abort(self) -> None:
+        pass
 
 
 class Run:
@@ -55,6 +117,82 @@ class Run:
         P95_API_KEY: API key for remote mode authentication
     """
 
+    @overload
+    def __new__(
+        cls,
+        project: str,
+        api_key: Optional[str] = None,
+        name: Optional[str] = None,
+        tags: Optional[List[str]] = None,
+        config: Optional[Dict[str, Any]] = None,
+        mode: Optional[Literal["local", "remote"]] = None,
+        logdir: Optional[str] = None,
+        base_url: Optional[str] = None,
+        batch_size: Optional[int] = None,
+        flush_interval: Optional[float] = None,
+        capture_git: Optional[bool] = None,
+        capture_system: Optional[bool] = None,
+        start_server: bool = False,
+        start_tui: bool = False,
+        share: bool = False,
+        *,
+        enable: Literal[True] = True,
+    ) -> "Run": ...
+
+    @overload
+    def __new__(
+        cls,
+        project: str,
+        api_key: Optional[str] = None,
+        name: Optional[str] = None,
+        tags: Optional[List[str]] = None,
+        config: Optional[Dict[str, Any]] = None,
+        mode: Optional[Literal["local", "remote"]] = None,
+        logdir: Optional[str] = None,
+        base_url: Optional[str] = None,
+        batch_size: Optional[int] = None,
+        flush_interval: Optional[float] = None,
+        capture_git: Optional[bool] = None,
+        capture_system: Optional[bool] = None,
+        start_server: bool = False,
+        start_tui: bool = False,
+        share: bool = False,
+        *,
+        enable: Literal[False],
+    ) -> _DisabledRun: ...
+
+    @overload
+    def __new__(
+        cls,
+        project: str,
+        api_key: Optional[str] = None,
+        name: Optional[str] = None,
+        tags: Optional[List[str]] = None,
+        config: Optional[Dict[str, Any]] = None,
+        mode: Optional[Literal["local", "remote"]] = None,
+        logdir: Optional[str] = None,
+        base_url: Optional[str] = None,
+        batch_size: Optional[int] = None,
+        flush_interval: Optional[float] = None,
+        capture_git: Optional[bool] = None,
+        capture_system: Optional[bool] = None,
+        start_server: bool = False,
+        start_tui: bool = False,
+        share: bool = False,
+        *,
+        enable: bool,
+    ) -> Union["Run", _DisabledRun]: ...
+
+    def __new__(
+        cls,
+        *args: Any,
+        enable: bool = True,
+        **kwargs: Any,
+    ) -> Any:
+        if not enable:
+            return _DisabledRun()
+        return super().__new__(cls)
+
     def __init__(
         self,
         project: str,
@@ -75,6 +213,8 @@ class Run:
         start_tui: bool = False,
         # Sharing option (remote mode only)
         share: bool = False,
+        *,
+        enable: bool = True,
     ):
         """
         Initialize a new run.
@@ -100,6 +240,9 @@ class Run:
             share: Automatically create a public share link when the run finishes
                 (remote mode only). The link is printed to stdout in the form
                 https://p95.run/{slug}.
+            enable: When False, returns a no-op context manager that yields None
+                without initializing storage, network clients, or background
+                threads (useful for multi-rank training, e.g. enable=(rank == 0)).
 
         Raises:
             ValidationError: If project format is invalid (remote mode)
