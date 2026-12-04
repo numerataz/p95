@@ -8,6 +8,7 @@ import signal
 import sys
 import threading
 import time
+from collections.abc import Mapping
 from typing import (
     Any,
     Dict,
@@ -30,6 +31,9 @@ if TYPE_CHECKING:
     from p95.local import LocalWriter, LocalBatcher
     from p95.server import ServerManager
     from p95.sweep import SweepContext
+
+
+_UNSET: Any = object()
 
 
 class _DisabledRun:
@@ -60,7 +64,41 @@ class _DisabledRun:
     ) -> None:
         pass
 
-    def log(self, name: str, value: Any, step: Optional[int] = None) -> None:
+    @overload
+    def log(
+        self,
+        name: Mapping[str, Any],
+        *,
+        step: Optional[int] = None,
+        timestamp: Optional[float] = None,
+    ) -> None: ...
+
+    @overload
+    def log(
+        self,
+        name: Mapping[str, Any],
+        value: int,
+        /,
+        *,
+        timestamp: Optional[float] = None,
+    ) -> None: ...
+
+    @overload
+    def log(
+        self,
+        name: str,
+        value: Any,
+        step: Optional[int] = None,
+        timestamp: Optional[float] = None,
+    ) -> None: ...
+
+    def log(
+        self,
+        name: Union[str, Mapping[str, Any]],
+        value: Any = _UNSET,
+        step: Optional[int] = None,
+        timestamp: Optional[float] = None,
+    ) -> None:
         pass
 
     def flush(self) -> None:
@@ -524,18 +562,73 @@ class Run:
             for name, value in staged.items():
                 batcher.add(name=name, value=value, step=step, timestamp=ts)
 
-    def log(self, name: str, value: Any, step: Optional[int] = None) -> None:
-        """
-        Log a single metric.
+    @overload
+    def log(
+        self,
+        name: Mapping[str, Any],
+        *,
+        step: Optional[int] = None,
+        timestamp: Optional[float] = None,
+    ) -> None: ...
 
-        Convenience method for logging one metric at a time.
+    @overload
+    def log(
+        self,
+        name: Mapping[str, Any],
+        value: int,
+        /,
+        *,
+        timestamp: Optional[float] = None,
+    ) -> None: ...
+
+    @overload
+    def log(
+        self,
+        name: str,
+        value: Any,
+        step: Optional[int] = None,
+        timestamp: Optional[float] = None,
+    ) -> None: ...
+
+    def log(
+        self,
+        name: Union[str, Mapping[str, Any]],
+        value: Any = _UNSET,
+        step: Optional[int] = None,
+        timestamp: Optional[float] = None,
+    ) -> None:
+        """
+        Log a single metric or a dictionary of metrics.
+
+        Accepts either ``run.log("loss", 0.5, step=1)`` for a single metric or
+        W&B-style ``run.log({"loss": 0.5, "acc": 0.9}, step=1)`` (delegating to
+        :meth:`log_metrics`).
 
         Args:
-            name: Metric name
-            value: Metric value
+            name: Metric name (str) or mapping of metric name -> value
+            value: Metric value when ``name`` is a str (or optional positional
+                ``step`` when ``name`` is a mapping)
             step: Step number (auto-incremented if not provided)
+            timestamp: Unix timestamp (current time if not provided)
         """
-        self.log_metrics({name: value}, step=step)
+        if isinstance(name, Mapping):
+            if value is not _UNSET:
+                if (
+                    step is None
+                    and isinstance(value, int)
+                    and not isinstance(value, bool)
+                ):
+                    step = value
+                else:
+                    raise TypeError(
+                        "Run.log(metrics, ...) does not accept a value argument; "
+                        "pass step=... as a keyword argument."
+                    )
+            self.log_metrics(dict(name), step=step, timestamp=timestamp)
+            return
+        if value is _UNSET:
+            raise TypeError("Run.log() missing 1 required positional argument: 'value'")
+        self.log_metrics({name: value}, step=step, timestamp=timestamp)
 
     def flush(self) -> None:
         """Force flush all buffered metrics."""
