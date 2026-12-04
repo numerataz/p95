@@ -43,7 +43,7 @@ from p95.sweep import sweep, agent, should_prune, SweepConfig, ParameterSpec
 from p95.worker import Worker, WorkerCapabilities, Job, start_worker
 from p95.writeup import Writeup, create_writeup
 
-__version__ = "0.15.2"
+__version__ = "0.15.3"
 __all__ = [
     # Core
     "Run",
